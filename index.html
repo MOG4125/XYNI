@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XYNI — Stardew Valley Map Explorer</title>
+  <style>
+    :root {
+      --bg: #1a1a2e;
+      --bg-light: #16213e;
+      --bg-card: #0f3460;
+      --accent: #4ecca3;
+      --accent-dim: #3aa382;
+      --danger: #e94560;
+      --warn: #f4a261;
+      --text: #eee;
+      --text-dim: #888;
+      --border: #333;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+    header {
+      text-align: center;
+      padding: 30px 20px;
+      background: linear-gradient(135deg, var(--bg) 0%, var(--bg-light) 100%);
+      border-bottom: 2px solid var(--accent);
+      margin-bottom: 20px;
+    }
+    header h1 {
+      font-size: 3em;
+      color: var(--accent);
+      text-shadow: 0 0 20px rgba(78,204,163,0.3);
+      letter-spacing: 3px;
+    }
+    header p { color: var(--text-dim); margin-top: 8px; font-size: 1.05em; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+      align-items: center;
+    }
+    .search-box {
+      flex: 1;
+      min-width: 250px;
+      padding: 12px 18px;
+      font-size: 1em;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      background: var(--bg-light);
+      color: var(--text);
+      outline: none;
+      transition: box-shadow 0.2s;
+    }
+    .search-box:focus { box-shadow: 0 0 12px rgba(78,204,163,0.3); }
+
+    .cat-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cat-btn {
+      padding: 7px 16px;
+      border: 1px solid var(--accent);
+      border-radius: 20px;
+      background: var(--bg-light);
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 0.85em;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    .cat-btn:hover, .cat-btn.active {
+      background: var(--accent);
+      color: var(--bg);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 800px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .map-list {
+      max-height: 70vh;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-light);
+    }
+    .map-item {
+      padding: 12px 16px;
+      cursor: pointer;
+      border-bottom: 1px solid #222;
+      transition: all 0.15s;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .map-item:hover { background: #1f3066; }
+    .map-item.selected {
+      background: var(--accent);
+      color: var(--bg);
+    }
+    .map-item .name { font-weight: 600; font-size: 0.95em; }
+    .map-item .size { font-size: 0.8em; opacity: 0.7; font-family: monospace; }
+    .map-item.selected .size { opacity: 0.9; }
+
+    .info-panel {
+      background: var(--bg-light);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      display: none;
+    }
+    .info-panel.active { display: block; animation: fadeIn 0.35s ease; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .info-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .info-title { font-size: 1.8em; color: var(--accent); }
+    .info-category {
+      background: var(--danger);
+      color: white;
+      padding: 4px 12px;
+      border-radius: 12px;
+      font-size: 0.75em;
+      font-weight: bold;
+      text-transform: uppercase;
+    }
+    .info-subtitle { color: var(--text-dim); margin-top: 4px; }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card);
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .badge .label { color: var(--text-dim); font-size: 0.8em; }
+    .badge .value { color: var(--accent); font-size: 1.25em; font-weight: bold; font-family: monospace; }
+
+    .grid-section {
+      margin: 20px 0;
+      background: #0a0a1a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+    .grid-section h3 { color: var(--accent); margin-bottom: 10px; font-size: 1em; }
+    .grid-container {
+      display: grid;
+      gap: 1px;
+      background: #444;
+      border: 2px solid var(--accent);
+      margin: 0 auto;
+      width: fit-content;
+    }
+    .grid-cell {
+      background: #1a1a3e;
+      width: 14px;
+      height: 14px;
+      position: relative;
+    }
+    .grid-cell.origin { background: var(--danger); }
+    .grid-cell.center { background: var(--accent); }
+    .grid-cell.feature { background: var(--warn); }
+    .grid-legend {
+      display: flex;
+      gap: 16px;
+      margin-top: 10px;
+      font-size: 0.8em;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 12px; height: 12px; border-radius: 2px; }
+
+    .section { margin-top: 20px; }
+    .section h3 {
+      color: var(--accent);
+      font-size: 1em;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+    }
+    .section p, .section li { font-size: 0.92em; color: #ccc; }
+    .section ul { list-style: none; padding-left: 0; }
+    .section li {
+      padding: 4px 0 4px 18px;
+      position: relative;
+    }
+    .section li::before {
+      content: "›";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+      font-weight: bold;
+    }
+
+    .coords-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 0.88em;
+    }
+    .coords-table th {
+      background: var(--bg-card);
+      color: var(--accent);
+      padding: 10px;
+      text-align: left;
+      font-weight: 600;
+    }
+    .coords-table td {
+      padding: 10px;
+      border-bottom: 1px solid #222;
+      color: #ccc;
+    }
+    .coords-table td.mono {
+      font-family: 'SF Mono', Monaco, monospace;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .coords-table tr:hover td { background: rgba(78,204,163,0.05); }
+
+    .note-box {
+      background: #1f3066;
+      border-left: 4px solid var(--accent);
+      padding: 14px 18px;
+      margin-top: 18px;
+      border-radius: 0 10px 10px 0;
+      font-size: 0.88em;
+      color: #bbb;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: #555;
+    }
+    .empty-state svg { width: 70px; height: 70px; margin-bottom: 16px; opacity: 0.25; }
+    .empty-state p { font-size: 1.1em; }
+
+    .scroll-hint {
+      text-align: center;
+      font-size: 0.75em;
+      color: #444;
+      padding: 8px;
+    }
+
+    footer {
+      text-align: center;
+      padding: 30px;
+      color: #444;
+      font-size: 0.8em;
+      border-top: 1px solid #222;
+      margin-top: 30px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🗺️ XYNI</h1>
+    <p>Stardew Valley Map Explorer — Dimensions, Coordinates & Features</p>
+  </header>
+
+  <div class="container">
+    <div class="controls">
+      <input type="text" class="search-box" id="searchInput" placeholder="Search any map (e.g. 'Town', 'Farm', 'Mines', 'Greenhouse')...">
+      <div class="cat-filters" id="catFilters">
+        <button class="cat-btn active" data-cat="all">All</button>
+        <button class="cat-btn" data-cat="Farm">Farm</button>
+        <button class="cat-btn" data-cat="World">World</button>
+        <button class="cat-btn" data-cat="Building">Buildings</button>
+        <button class="cat-btn" data-cat="Island">Ginger Island</button>
+        <button class="cat-btn" data-cat="Mine">Mines</button>
+        <button class="cat-btn" data-cat="Special">Special</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div>
+        <div class="map-list" id="mapList"></div>
+        <div class="scroll-hint">↑ Scroll to see all maps</div>
+      </div>
+
+      <div>
+        <div class="info-panel" id="infoPanel">
+          <div class="info-header">
+            <div>
+              <div class="info-title" id="infoTitle"></div>
+              <div class="info-subtitle" id="infoSubtitle"></div>
+            </div>
+            <span class="info-category" id="infoCategory"></span>
+          </div>
+
+          <div class="badges">
+            <div class="badge">
+              <span class="label">Map Size</span>
+              <span class="value" id="infoSize"></span>
+            </div>
+            <div class="badge" id="tilesBadge" style="display:none;">
+              <span class="label">Total Tiles</span>
+              <span class="value" id="infoTiles"></span>
+            </div>
+          </div>
+
+          <div class="grid-section">
+            <h3 id="gridTitle">📐 Coordinate Grid</h3>
+            <div class="grid-container" id="gridContainer"></div>
+            <div class="grid-legend">
+              <div class="legend-item"><div class="legend-dot" style="background:var(--danger)"></div> Origin (0,0)</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div> Center</div>
+              <div class="legend-item"><div class="legend-dot" style="background:var(--warn)"></div> Key Feature</div>
+            </div>
+          </div>
+
+          <div class="section" id="descSection">
+            <h3>📝 Description</h3>
+            <p id="infoDesc"></p>
+          </div>
+
+          <div class="section" id="featuresSection">
+            <h3>⭐ Key Features</h3>
+            <ul id="infoFeatures"></ul>
+          </div>
+
+          <div class="section" id="warpsSection">
+            <h3>🚪 Warp Points</h3>
+            <ul id="infoWarps"></ul>
+          </div>
+
+          <div class="section" id="npcsSection">
+            <h3>👥 NPCs Found Here</h3>
+            <ul id="infoNpcs"></ul>
+          </div>
+
+          <div class="section" id="coordsSection">
+            <h3>📍 Key Coordinates</h3>
+            <table class="coords-table" id="coordsTable"></table>
+          </div>
+
+          <div class="note-box" id="noteBox"></div>
+        </div>
+
+        <div class="empty-state" id="emptyState">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0121 18.382V7.618a1 1 0 01-.447-.894L15 7m0 13V7m0 0L9 7"/>
+          </svg>
+          <p>Select a map from the list to explore its dimensions and coordinates</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    XYNI — Stardew Valley Map Tool • Coordinates follow game logic: (0,0) top-left, X→right, Y↓down • Each tile = 16×16px
+  </footer>
+
+<script>
+const mapsData = {
+  "Standard Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 3427, desc: "The classic farm layout with the most open space for crops and animals. Best for beginners.", features: ["Large contiguous farming area", "Greenhouse", "Grandpa's Shrine", "Pet Bowl", "Shipping Bin"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Farmhouse (door)": {x:64,y:15}, "Greenhouse": {x:25,y:10}, "Grandpa's Shrine": {x:50,y:5}, "Shipping Bin": {x:70,y:15}, "Pet Bowl": {x:55,y:18} }, note: "Origin (0,0) is top-left. X increases right, Y increases down. Total tillable tiles: 3,427." },
+  "Riverland Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 1578, desc: "Many islands and rivers. Great for fishing, less space for farming.", features: ["Multiple islands", "River fishing spots", "Less tillable land"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Main Island": {x:40,y:32}, "Fishing Spots": {x:20,y:20} }, note: "Water covers ~70% of the map. Bridges connect islands. Tillable: 1,578 tiles." },
+  "Forest Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 1413, desc: "Western edge spawns forageables. Stumps respawn in the southwest.", features: ["Forage spawns on west side", "Respawning stumps", "Unique weeds", "Less open space"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Forage Area": {x:10,y:32}, "Stump Zone": {x:10,y:55} }, note: "Forage area is western ~20 tiles. Stumps at southwest corner. Tillable: 1,413 tiles." },
+  "Hill-top Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 1648, desc: "Southwest hilltop spawns ore and geodes. A mining-focused farm.", features: ["Ore spawning hilltop", "River", "Less farming space"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Mining Area": {x:15,y:50}, "River": {x:40,y:32} }, note: "Mining area at southwest ~15×15 tiles. Tillable: 1,648 tiles." },
+  "Wilderness Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 2131, desc: "Monsters spawn at night. Combat-focused farm.", features: ["Monster spawns at night", "Large lake", "Central farming area"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Monster Zone": {x:40,y:45}, "Lake": {x:40,y:32} }, note: "Monster spawn zone is central-southern area. Tillable: 2,131 tiles." },
+  "Four Corners Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 2952, desc: "Divided into four quadrants. Great for multiplayer.", features: ["Four distinct areas", "Cliff dividers", "Quarry in top-left"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Top-Left": {x:20,y:16}, "Top-Right": {x:60,y:16}, "Bottom-Left": {x:20,y:48}, "Bottom-Right": {x:60,y:48} }, note: "Divided by cliffs at X~40 and Y~32. Tillable: 2,952 tiles." },
+  "Beach Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 2700, desc: "Ocean foraging and fishing. Sprinklers don't work on sand.", features: ["Ocean shore", "Supply crates", "Sprinklers don't work on sand", "Most buildable tiles"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Non-Sandy Patch": {x:15,y:20}, "Shoreline": {x:70,y:32} }, note: "Sandy soil on eastern half. Non-sandy patch at ~10×20 tiles. Tillable: 2,700 tiles." },
+  "Meadowlands Farm": { category: "Farm", size: "80 × 65", tiles: "5,200", tillable: 2066, desc: "Animal-focused farm. Starts with two chickens and a coop.", features: ["Starts with coop + 2 chickens", "Blue grass for animals", "Cheaper barns/coops"], warps: ["Bus Stop (south)", "Forest (west)", "Backwoods (north)"], npcs: [], coords: { "Starting Coop": {x:35,y:20}, "Blue Grass": {x:40,y:32} }, note: "Coop starts at ~35,20. Blue grass patches throughout. Tillable: 2,066 tiles." },
+
+  "Bus Stop": { category: "World", size: "26 × 20", tiles: "520", desc: "Connects the farm to Pelican Town. The bus to Calico Desert is here.", features: ["Bus to Desert", "Road tunnel", "Bench"], warps: ["Farm (north)", "Town (east)", "Backwoods (west)"], npcs: [], coords: { "Bus": {x:11,y:10}, "Tunnel": {x:25,y:10} }, note: "Bus at ~11,10. Tunnel entrance at ~25,10." },
+  "Town": { category: "World", size: "120 × 68", tiles: "8,160", desc: "Pelican Town. Central hub with shops, houses, and the Community Center.", features: ["Community Center/JojaMart", "Pierre's Store", "Blacksmith", "Saloon", "Mayor's House", "Museum"], warps: ["Bus Stop (west)", "Forest (south)", "Beach (southeast, bridge)", "Mountain (north, railroad)"], npcs: ["Abigail", "Alex", "Caroline", "Clint", "Demetrius", "Elliott", "Emily", "Evelyn", "George", "Gus", "Haley", "Harvey", "Jas", "Jodi", "Kent", "Leah", "Lewis", "Linus", "Marnie", "Maru", "Pam", "Penny", "Pierre", "Robin", "Sam", "Sebastian", "Shane", "Vincent", "Willy"], coords: { "Community Center": {x:50,y:20}, "Pierre's Store": {x:45,y:30}, "Saloon": {x:70,y:40}, "Blacksmith": {x:90,y:25}, "Mayor's House": {x:60,y:50}, "Museum": {x:40,y:45}, "JojaMart": {x:95,y:35} }, note: "Community Center at ~50,20. Town square at ~60,40. River runs through center." },
+  "Forest": { category: "World", size: "120 × 108", tiles: "12,960", desc: "Cindersap Forest. Large wooded area south of town.", features: ["Wizard's Tower", "Marnie's Ranch", "Leah's Cottage", "Traveling Cart (Fri/Sun)", "Secret Woods entrance"], warps: ["Town (north)", "Farm (east)", "Sewer (south)"], npcs: ["Wizard", "Marnie", "Jas", "Shane", "Leah"], coords: { "Wizard's Tower": {x:30,y:20}, "Marnie's Ranch": {x:70,y:15}, "Leah's Cottage": {x:15,y:40}, "Traveling Cart": {x:30,y:60}, "Secret Woods": {x:5,y:30} }, note: "Wizard's Tower at ~30,20. Marnie's Ranch at ~70,15. Secret Woods at ~5,30." },
+  "Mountain": { category: "World", size: "120 × 35", tiles: "4,200", desc: "The Mountain area. Contains the Mines, Adventurer's Guild, and Quarry.", features: ["Mines entrance", "Adventurer's Guild", "Quarry (unlocked)", "Railroad (north)", "Lava pools"], warps: ["Town (south)", "Railroad (north)", "Quarry (east bridge)"], npcs: ["Marlon", "Gil"], coords: { "Mines": {x:55,y:10}, "Adventurer's Guild": {x:30,y:15}, "Quarry Bridge": {x:110,y:15}, "Railroad": {x:60,y:5} }, note: "Mines entrance at ~55,10. Adventurer's Guild at ~30,15. Quarry bridge at ~110,15." },
+  "Beach": { category: "World", size: "58 × 20", tiles: "1,160", desc: "The ocean beach. Good for foraging and fishing.", features: ["Willy's Fish Shop", "Elliott's Cabin", "Tidal Pools (east, unlocked)", "Bridge repair spot"], warps: ["Town (west, bridge)", "Ocean (south edge)"], npcs: ["Willy", "Elliott"], coords: { "Willy's Shop": {x:30,y:10}, "Elliott's Cabin": {x:15,y:8}, "Tidal Pools": {x:50,y:10}, "Bridge": {x:40,y:10} }, note: "Fish Shop at ~30,10. Elliott's Cabin at ~15,8. Tidal Pools at ~50,10." },
+  "Desert": { category: "World", size: "50 × 50", tiles: "2,500", desc: "Calico Desert. Unlocked by completing the Vault bundles or Joja development.", features: ["Oasis shop (Sandy)", "Skull Cavern entrance", "Desert Trader", "Three pillars (Galaxy Sword)"], warps: ["Bus Stop (bus ride)"], npcs: ["Sandy", "Mr. Qi (casino)"], coords: { "Bus Stop": {x:25,y:45}, "Oasis": {x:30,y:25}, "Skull Cavern": {x:15,y:15}, "Three Pillars": {x:5,y:5} }, note: "Bus drop-off at ~25,45. Oasis at ~30,25. Skull Cavern at ~15,15. Three Pillars at ~5,5." },
+  "Railroad": { category: "World", size: "58 × 20", tiles: "1,160", desc: "Train tracks north of the Mountain. Unlocked after earthquake in Summer Year 1.", features: ["Train platform", "Spa entrance", "Summit path (late game)", "Witch's Swamp access"], warps: ["Mountain (south)", "Spa (west)"], npcs: [], coords: { "Spa": {x:10,y:15}, "Train": {x:30,y:10}, "Witch's Swamp": {x:50,y:10}, "Summit": {x:55,y:5} }, note: "Train tracks run east-west at Y~10. Spa entrance at ~10,15." },
+  "Backwoods": { category: "World", size: "58 × 20", tiles: "1,160", desc: "Area north of the farm, west of the Mountain.", features: ["Road tunnel (blocked)", "Large stumps", "Spring onions (spring)"], warps: ["Farm (south)", "Bus Stop (east)", "Mountain (north)"], npcs: [], coords: { "Tunnel": {x:25,y:10}, "Spring Onions": {x:40,y:15} }, note: "Tunnel at ~25,10. Spring onion area at ~40,15." },
+  "Secret Woods": { category: "World", size: "30 × 30", tiles: "900", desc: "Hidden area in the northwest Forest. Requires Steel Axe to access.", features: ["Old Master Cannoli statue", "Slime spawning", "Unique forageables", "Six large stumps daily"], warps: ["Forest (east exit)"], npcs: [], coords: { "Statue": {x:15,y:5}, "Stumps": {x:10,y:15} }, note: "Statue at ~15,5. Large stumps respawn daily at various positions." },
+  "Sewer": { category: "World", size: "30 × 20", tiles: "600", desc: "Underground sewer system. Unlocked with Rusty Key from Museum.", features: ["Krobus's shop", "Mutant Bug Lair entrance", "Statue of Uncertainty"], warps: ["Town (south exit)", "Forest (north exit)", "Bug Lair (east)"], npcs: ["Krobus"], coords: { "Krobus": {x:15,y:15}, "Statue": {x:25,y:10}, "Bug Lair": {x:28,y:15} }, note: "Krobus at ~15,15. Statue at ~25,10. Bug Lair at ~28,15." },
+  "Bug Lair": { category: "World", size: "30 × 20", tiles: "600", desc: "Mutant Bug Lair in the Sewers. Contains unique enemies.", features: ["Mutant flies/grubs", "Dark environment"], warps: ["Sewer (west exit)"], npcs: [], coords: { "Exit": {x:2,y:10} }, note: "Small enclosed area. Exit at ~2,10." },
+  "Witch's Swamp": { category: "World", size: "30 × 20", tiles: "600", desc: "Swamp area accessed from Railroad. Contains the Witch's Hut.", features: ["Witch's Hut", "Void chickens", "Henchman (goblin)"], warps: ["Railroad (east exit)"], npcs: ["Henchman"], coords: { "Hut": {x:20,y:10}, "Henchman": {x:15,y:10} }, note: "Hut at ~20,10. Henchman guards bridge at ~15,10." },
+
+  "Farmhouse": { category: "Building", size: "Varies", tiles: "~300-800", desc: "Player's home. Expands with upgrades from Robin.", features: ["Bed (save point)", "Kitchen (upgrade 1)", "Cellar (upgrade 3)", "Spouse room", "Children's rooms"], warps: ["Farm (front door)"], npcs: ["Spouse", "Children"], coords: { "Bed": {x:10,y:5}, "Kitchen": {x:15,y:8}, "Cellar": {x:20,y:15} }, note: "Level 1: ~20×15. Level 2: ~30×15. Level 3: ~35×20 with cellar." },
+  "Greenhouse": { category: "Building", size: "28 × 16", tiles: "448", desc: "Restored via Community Center or Joja. Crops grow year-round.", features: ["Year-round crops", "Fruit tree spots (north)", "Water source", "No crows"], warps: ["Farm (door)"], npcs: [], coords: { "Door": {x:14,y:15}, "Water": {x:14,y:8}, "Fruit Trees": {x:14,y:2} }, note: "Tillage area: 10×12. Fruit tree border: 4 trees north side." },
+  "Barn": { category: "Building", size: "21 × 14", tiles: "294", desc: "Houses cows, goats, sheep, pigs, and ostriches.", features: ["Animal housing", "Hay hopper", "Feeding troughs", "Pregnancy"], warps: ["Farm (door)"], npcs: [], coords: { "Hay Hopper": {x:10,y:5}, "Troughs": {x:5,y:10} }, note: "Deluxe Barn: 21×14. Standard: 15×11. Big: 15×11." },
+  "Coop": { category: "Building", size: "18 × 12", tiles: "216", desc: "Houses chickens, ducks, rabbits, and dinosaurs.", features: ["Animal housing", "Hay hopper", "Incubator", "Feeding troughs"], warps: ["Farm (door)"], npcs: [], coords: { "Incubator": {x:15,y:5}, "Hay Hopper": {x:9,y:5} }, note: "Deluxe Coop: 18×12. Standard: 12×9. Big: 12×9." },
+  "Shed": { category: "Building", size: "21 × 14", tiles: "294", desc: "Storage building. Can be upgraded to Big Shed.", features: ["Storage space", "Decoratable", "Big Shed upgrade doubles size"], warps: ["Farm (door)"], npcs: [], coords: { "Center": {x:10,y:7} }, note: "Standard: 11×9. Big Shed: 21×14." },
+  "Slime Hutch": { category: "Building", size: "21 × 14", tiles: "294", desc: "Houses up to 20 slimes. Produces slime balls.", features: ["Slime breeding", "Water troughs (4)", "Slime ball production"], warps: ["Farm (door)"], npcs: [], coords: { "Troughs": {x:5,y:5} }, note: "Water troughs at corners. Slimes roam central area." },
+  "Cabin": { category: "Building", size: "Varies", tiles: "~200-500", desc: "Multiplayer cabins. Function like smaller farmhouses.", features: ["Bed", "Kitchen (upgrade 2+)", "Spouse room (upgrade 3)"], warps: ["Farm (door)"], npcs: ["Occupant"], coords: { "Bed": {x:8,y:5} }, note: "Same dimensions as farmhouse upgrades." },
+  "Community Center": { category: "Building", size: "50 × 30", tiles: "1,500", desc: "Abandoned building restored via bundles. Or becomes Joja Warehouse.", features: ["Bundle rooms", "Junimos", "Bulletin board", "Vault"], warps: ["Town (main door)"], npcs: ["Junimos"], coords: { "Main Hall": {x:25,y:15}, "Vault": {x:40,y:10} }, note: "Multiple rooms: Crafts Room, Pantry, Fish Tank, Boiler Room, Bulletin Board, Vault." },
+  "JojaMart": { category: "Building", size: "30 × 20", tiles: "600", desc: "Corporate store. Becomes a warehouse if Community Center is not restored.", features: ["Store items", "Membership (5000g)", "Morris"], warps: ["Town (main door)"], npcs: ["Morris"], coords: { "Counter": {x:15,y:15} }, note: "Main floor at ~15,15." },
+  "Blacksmith": { category: "Building", size: "20 × 15", tiles: "300", desc: "Clint's shop. Tool upgrades, geode cracking, ore buying.", features: ["Tool upgrades", "Geode processing", "Coal/ore sales"], warps: ["Town (door)"], npcs: ["Clint"], coords: { "Counter": {x:10,y:10}, "Furnace": {x:15,y:10} }, note: "Counter at ~10,10. Furnace area at ~15,10." },
+  "Saloon": { category: "Building", size: "30 × 20", tiles: "600", desc: "The Stardrop Saloon. Gus serves food and drinks.", features: ["Food/drink sales", "Arcade machines", "Jukebox", "Daily specials"], warps: ["Town (main door)"], npcs: ["Gus", "Emily (works some days)"], coords: { "Bar": {x:15,y:10}, "Arcade": {x:25,y:15}, "Kitchen": {x:20,y:5} }, note: "Bar at ~15,10. Arcade at ~25,15. Kitchen at ~20,5." },
+  "Museum": { category: "Building", size: "30 × 20", tiles: "600", desc: "Gunther's Museum & Library. Donate artifacts and minerals.", features: ["Artifact donations", "Mineral donations", "Reward collection", "Library"], warps: ["Town (door)"], npcs: ["Gunther"], coords: { "Tables": {x:15,y:15}, "Library": {x:25,y:10} }, note: "Donation tables at ~15,15. Library at ~25,10." },
+  "Pierre's Store": { category: "Building", size: "25 × 18", tiles: "450", desc: "Pierre's General Store. Seeds and cooking supplies.", features: ["Seed sales", "Cooking ingredients", "Backpack upgrades"], warps: ["Town (door)"], npcs: ["Pierre", "Abigail (some days)"], coords: { "Counter": {x:12,y:10}, "Back Room": {x:20,y:5} }, note: "Counter at ~12,10. Back room at ~20,5." },
+  "Adventurer's Guild": { category: "Building", size: "25 × 15", tiles: "375", desc: "Marlon and Gil's guild. Monster slayer rewards and gear.", features: ["Monster Slayer goals", "Weapon/armor sales", "Item recovery"], warps: ["Mountain (door)"], npcs: ["Marlon", "Gil"], coords: { "Counter": {x:12,y:10}, "Gil": {x:20,y:10} }, note: "Counter at ~12,10. Gil's chair at ~20,10." },
+  "Wizard's Tower": { category: "Building", size: "20 × 15", tiles: "300", desc: "Wizard Rasmodius's tower in the Forest.", features: ["Friendship with wizard", "Shrine of Illusions", "Basement (4 hearts)"], warps: ["Forest (door)"], npcs: ["Wizard"], coords: { "Main Room": {x:10,y:10}, "Basement": {x:15,y:5} }, note: "Main room at ~10,10. Basement unlocked at 4 hearts." },
+  "Harvey's Clinic": { category: "Building", size: "20 × 15", tiles: "300", desc: "Harvey's medical clinic. Health checkups and medicine.", features: ["Health checkup", "Medicine sales", "Exam room"], warps: ["Town (door)"], npcs: ["Harvey"], coords: { "Waiting": {x:10,y:10}, "Exam": {x:15,y:5} }, note: "Waiting area at ~10,10. Exam room at ~15,5." },
+
+  "Island South": { category: "Island", size: "40 × 30", tiles: "1,200", desc: "Southern beach of Ginger Island. Main arrival point.", features: ["Island farmhouse", "Dock", "Tidal pools", "Tiger Slimes"], warps: ["Island North", "Island West", "Island East", "Farm (boat return)"], npcs: ["Leo (initially)"], coords: { "Dock": {x:20,y:25}, "Farmhouse": {x:30,y:20} }, note: "Boat dock at ~20,25. Farmhouse at ~30,20." },
+  "Island North": { category: "Island", size: "40 × 30", tiles: "1,200", desc: "Northern jungle of Ginger Island. Contains the Dig Site and Volcano.", features: ["Dig Site", "Volcano entrance", "Golden Walnut trees", "Hot spring"], warps: ["Island South", "Volcano (entrance)"], npcs: [], coords: { "Volcano": {x:20,y:5}, "Dig Site": {x:30,y:15} }, note: "Volcano at ~20,5. Dig Site at ~30,15." },
+  "Island West": { category: "Island", size: "40 × 30", tiles: "1,200", desc: "Western side with the farm area and bird shrine.", features: ["Island farm", "Bird shrine puzzle", "Tiger Slime grove", "Shipwreck"], warps: ["Island South"], npcs: [], coords: { "Farm": {x:20,y:15}, "Bird Shrine": {x:10,y:10} }, note: "Farm area at ~20,15. Bird shrine at ~10,10." },
+  "Island East": { category: "Island", size: "40 × 30", tiles: "1,200", desc: "Eastern side with the resort and crystal cave.", features: ["Resort (built)", "Crystal cave", "Pirate cove (evenings)"], warps: ["Island South"], npcs: ["Birdie (quest)"], coords: { "Resort": {x:20,y:15}, "Pirate Cove": {x:35,y:20} }, note: "Resort at ~20,15. Pirate cove at ~35,20." },
+  "Island Farm": { category: "Island", size: "40 × 30", tiles: "1,200", desc: "Ginger Island farming area. Crops grow year-round.", features: ["Year-round crops", "No crows", "Unique soil"], warps: ["Island West"], npcs: [], coords: { "Center": {x:20,y:15} }, note: "Tillage area: ~25×20 tiles." },
+  "Volcano": { category: "Island", size: "Varies", tiles: "~500/floor", desc: "Volcano Dungeon on Ginger Island. 10 floors with forge at top.", features: ["Forge (top floor)", "Magma monsters", "Chests", "Exits to North"], warps: ["Island North (exit)", "Volcano floors"], npcs: ["Dwarf (top floor)"], coords: { "Entrance": {x:20,y:25}, "Forge": {x:20,y:5} }, note: "10 floors total. Forge at top." },
+  "Pirate Cove": { category: "Island", size: "25 × 20", tiles: "500", desc: "Hidden pirate area on Island East. Accessible evenings after resort.", features: ["Dart game", "Fishing spot", "Golden Walnuts", "Pirate merchant"], warps: ["Island East"], npcs: ["Pirates"], coords: { "Barrel": {x:12,y:10} }, note: "Open evenings after resort built." },
+
+  "Mines (Levels 1-40)": { category: "Mine", size: "Varies", tiles: "~400-600", desc: "Upper mine levels. Copper ore and basic monsters.", features: ["Copper ore", "Geodes", "Slimes", "Bugs", "Bats", "Ladders", "Elevator every 5 floors"], warps: ["Mountain (exit)", "Next floor (ladder)"], npcs: [], coords: { "Elevator": {x:10,y:10} }, note: "Randomly generated floors. Elevator at 5, 10, 15, 20, 25, 30, 35, 40." },
+  "Mines (Levels 41-80)": { category: "Mine", size: "Varies", tiles: "~400-600", desc: "Mid mine levels. Iron ore and frozen enemies.", features: ["Iron ore", "Frozen geodes", "Frozen floors", "Skeletons", "Dust sprites"], warps: ["Previous floor", "Next floor (ladder)"], npcs: [], coords: { "Elevator": {x:10,y:10} }, note: "Frozen theme. Darker lighting." },
+  "Mines (Levels 81-120)": { category: "Mine", size: "Varies", tiles: "~400-600", desc: "Lower mine levels. Gold ore and lava enemies.", features: ["Gold ore", "Magma geodes", "Lava pools", "Serpents", "Squid kids"], warps: ["Previous floor", "Next floor (ladder)", "Skull Cavern (level 120)"], npcs: [], coords: { "Elevator": {x:10,y:10} }, note: "Lava theme. Red lighting." },
+  "Skull Cavern": { category: "Mine", size: "Varies", tiles: "~400-800", desc: "Endless dungeon in the Desert. Iridium ore and dangerous enemies.", features: ["Iridium ore", "Omni geodes", "Mummies", "Serpents", "Pepper Rex", "Treasure rooms", "No elevator"], warps: ["Desert (exit)", "Next floor (ladder/shaft)"], npcs: [], coords: { "Entrance": {x:10,y:10} }, note: "No elevator - must use ladders or shafts. Deeper = better loot." },
+  "Quarry Mine": { category: "Mine", size: "30 × 20", tiles: "600", desc: "Single-floor mine in the Quarry. Contains the Golden Scythe.", features: ["Golden Scythe", "Skeletons", "Ghosts", "Unique enemies"], warps: ["Quarry (exit)"], npcs: [], coords: { "Scythe": {x:25,y:10} }, note: "Single floor. Golden Scythe at end." },
+
+  "Spa": { category: "Special", size: "30 × 20", tiles: "600", desc: "Relaxation area north of Railroad. Unlocked Summer Year 1.", features: ["Hot spring (energy restore)", "Changing rooms", "Pool"], warps: ["Railroad (exit)"], npcs: [], coords: { "Hot Spring": {x:15,y:10}, "Changing L": {x:5,y:10}, "Changing R": {x:25,y:10} }, note: "Hot spring at ~15,10. Changing rooms at ~5,10 and ~25,10." },
+  "Casino": { category: "Special", size: "25 × 15", tiles: "375", desc: "Mr. Qi's Casino in the Desert. Unlocked via Secret Note.", features: ["Slot machines", "Blackjack", "Qi Coin shop", "Statue of Endless Fortune"], warps: ["Desert (exit through Oasis backroom)"], npcs: ["Mr. Qi"], coords: { "Slots": {x:10,y:10}, "Shop": {x:20,y:10} }, note: "Behind the bookcase in Oasis shop." },
+  "Mastery Cave": { category: "Special", size: "30 × 20", tiles: "600", desc: "Cave unlocked after maxing all 5 skills to level 10.", features: ["Mastery perks", "Statues for each skill", "Special rewards"], warps: ["Cindersap Forest (entrance)"], npcs: [], coords: { "Center": {x:15,y:10} }, note: "Requires all skills at level 10." },
+  "Movie Theater": { category: "Special", size: "30 × 20", tiles: "600", desc: "Theater for watching movies with NPCs. Unlocked via Community Center or Joja.", features: ["Movie screenings", "Concessions", "Friendship boosts"], warps: ["Town (exit)"], npcs: [], coords: { "Tickets": {x:15,y:15}, "Theater": {x:15,y:10} }, note: "Ticket booth at ~15,15. Theater room at ~15,10." },
+  "Night Market": { category: "Special", size: "58 × 20", tiles: "1,160", desc: "Winter festival on the Beach. Days 15-17 of Winter.", features: ["Merchant ships", "Submarine rides", "Mermaid show", "Unique items"], warps: ["Beach (exit)"], npcs: ["Traveling merchants"], coords: { "Ships": {x:20,y:10} }, note: "Three merchant ships docked at beach." },
+  "Submarine": { category: "Special", size: "20 × 15", tiles: "300", desc: "Deep-sea fishing during Night Market.", features: ["Deep sea fish", "Unique catches", "Time-limited"], warps: ["Night Market (exit)"], npcs: [], coords: { "Center": {x:10,y:7} }, note: "Available Winter 15-17, 5pm-1am." },
+  "Summit": { category: "Special", size: "40 × 30", tiles: "1,200", desc: "Mountain summit. Unlocked late game via special quest.", features: ["Panoramic view", "Special event", "Peaceful area"], warps: ["Railroad (path)"], npcs: [], coords: { "Peak": {x:20,y:10} }, note: "Unlocked after completing special late-game requirements." }
+};
+
+let currentCategory = 'all';
+let selectedMap = null;
+
+function renderList(filter = '') {
+  const list = document.getElementById('mapList');
+  list.innerHTML = '';
+
+  const entries = Object.entries(mapsData).filter(([name, data]) => {
+    const matchesCat = currentCategory === 'all' || data.category === currentCategory;
+    const matchesSearch = name.toLowerCase().includes(filter.toLowerCase()) || 
+                          data.desc.toLowerCase().includes(filter.toLowerCase()) ||
+                          data.features.some(f => f.toLowerCase().includes(filter.toLowerCase()));
+    return matchesCat && matchesSearch;
+  });
+
+  if (entries.length === 0) {
+    list.innerHTML = '<div class="map-item" style="color:#666;justify-content:center;">No maps found</div>';
+    return;
+  }
+
+  entries.forEach(([name, data]) => {
+    const item = document.createElement('div');
+    item.className = 'map-item' + (selectedMap === name ? ' selected' : '');
+    item.innerHTML = `<span class="name">${name}</span><span class="size">${data.size}</span>`;
+    item.onclick = () => selectMap(name);
+    list.appendChild(item);
+  });
+}
+
+function selectMap(name) {
+  selectedMap = name;
+  const data = mapsData[name];
+
+  document.getElementById('emptyState').style.display = 'none';
+  const panel = document.getElementById('infoPanel');
+  panel.classList.add('active');
+
+  document.getElementById('infoTitle').textContent = name;
+  document.getElementById('infoCategory').textContent = data.category;
+  document.getElementById('infoSize').textContent = data.size;
+  document.getElementById('infoDesc').textContent = data.desc;
+  document.getElementById('noteBox').textContent = data.note || '';
+
+  const tilesBadge = document.getElementById('tilesBadge');
+  if (data.tiles) {
+    tilesBadge.style.display = 'inline-flex';
+    document.getElementById('infoTiles').textContent = data.tiles;
+  } else {
+    tilesBadge.style.display = 'none';
+  }
+
+  const subtitle = document.getElementById('infoSubtitle');
+  if (data.tillable) {
+    subtitle.innerHTML = `<span style="color:var(--accent);font-weight:600;">${data.tillable.toLocaleString()}</span> <span style="color:var(--text-dim);">tillable tiles</span>`;
+  } else {
+    subtitle.textContent = '';
+  }
+
+  const featuresList = document.getElementById('infoFeatures');
+  featuresList.innerHTML = data.features.map(f => `<li>${f}</li>`).join('');
+  document.getElementById('featuresSection').style.display = data.features.length ? 'block' : 'none';
+
+  const warpsList = document.getElementById('infoWarps');
+  warpsList.innerHTML = data.warps.map(w => `<li>${w}</li>`).join('');
+  document.getElementById('warpsSection').style.display = data.warps.length ? 'block' : 'none';
+
+  const npcsList = document.getElementById('infoNpcs');
+  npcsList.innerHTML = data.npcs.map(n => `<li>${n}</li>`).join('');
+  document.getElementById('npcsSection').style.display = data.npcs.length ? 'block' : 'none';
+
+  const coordsTable = document.getElementById('coordsTable');
+  if (data.coords && Object.keys(data.coords).length > 0) {
+    coordsTable.innerHTML = `
+      <tr><th>Feature</th><th>X</th><th>Y</th></tr>
+      ${Object.entries(data.coords).map(([feat, c]) => `
+        <tr><td>${feat}</td><td class="mono">${c.x}</td><td class="mono">${c.y}</td></tr>
+      `).join('')}
+    `;
+    document.getElementById('coordsSection').style.display = 'block';
+  } else {
+    document.getElementById('coordsSection').style.display = 'none';
+  }
+
+  renderGrid(data);
+  renderList(document.getElementById('searchInput').value);
+}
+
+function renderGrid(data) {
+  const container = document.getElementById('gridContainer');
+  container.innerHTML = '';
+
+  let w = 10, h = 10;
+  const sizeMatch = data.size.match(/(\d+)\s*×\s*(\d+)/);
+  if (sizeMatch) {
+    w = parseInt(sizeMatch[1]);
+    h = parseInt(sizeMatch[2]);
+  }
+
+  const maxDisplay = 28;
+  const scale = Math.max(1, Math.ceil(Math.max(w, h) / maxDisplay));
+  const displayW = Math.ceil(w / scale);
+  const displayH = Math.ceil(h / scale);
+
+  container.style.gridTemplateColumns = `repeat(${displayW}, 14px)`;
+
+  const cx = Math.floor(displayW / 2);
+  const cy = Math.floor(displayH / 2);
+
+  const featureCells = new Set();
+  if (data.coords) {
+    Object.values(data.coords).forEach(c => {
+      const fx = Math.floor(c.x / scale);
+      const fy = Math.floor(c.y / scale);
+      if (fx < displayW && fy < displayH) {
+        featureCells.add(`${fx},${fy}`);
+      }
+    });
+  }
+
+  for (let y = 0; y < displayH; y++) {
+    for (let x = 0; x < displayW; x++) {
+      const cell = document.createElement('div');
+      cell.className = 'grid-cell';
+
+      if (x === 0 && y === 0) {
+        cell.classList.add('origin');
+        cell.title = 'Origin (0,0)';
+      } else if (x === cx && y === cy) {
+        cell.classList.add('center');
+        cell.title = `Center (~${Math.floor(w/2)},~${Math.floor(h/2)})`;
+      } else if (featureCells.has(`${x},${y}`)) {
+        cell.classList.add('feature');
+        cell.title = 'Key Feature';
+      }
+
+      container.appendChild(cell);
+    }
+  }
+
+  document.getElementById('gridTitle').textContent = `📐 Coordinate Grid (${w} × ${h} tiles, scaled ${scale}:1)`;
+}
+
+document.getElementById('catFilters').addEventListener('click', (e) => {
+  if (e.target.classList.contains('cat-btn')) {
+    document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+    e.target.classList.add('active');
+    currentCategory = e.target.dataset.cat;
+    renderList(document.getElementById('searchInput').value);
+  }
+});
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  renderList(e.target.value);
+});
+
+renderList();
+</script>
+</body>
+</html>
